@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# Tailsitter simulator. Run ./sim help
+set -eo pipefail
+ROOT="$(cd "$(dirname "$0")" && pwd)"; HOMEDIR="${TSIM_HOME:-$HOME/.tailsitter-sim}"
+AP="${ARDUPILOT_DIR:-$HOMEDIR/ardupilot}"; TAG=Plane-4.7.3
+BIN="$AP/build/sitl/bin/arduplane"; RUNPY="$HOMEDIR/env-run/bin/python"; APPY="$HOMEDIR/env-ap/bin/python"; TOOLPY="$HOMEDIR/env-tools/bin/python"
+export PYTHONDONTWRITEBYTECODE=1
+say() { echo; echo "== $*"; }
+fail() { echo; echo "PROBLEM: $*"; exit 1; }
+
+sys_python() { for p in /usr/bin/python3 /usr/bin/python3.12 /usr/bin/python3.10; do [ -x "$p" ] && "$p" -c "import wx, cv2, venv, ensurepip" 2>/dev/null && { echo "$p"; return; }; done; return 1; }
+
+install_all() {
+  trap 'echo; echo "*** INSTALL STOPPED at line $LINENO. The lines above say why. Running it again continues from here."' ERR
+  mkdir -p "$HOMEDIR"
+  say "1/4 Ubuntu packages"
+  if sys_python >/dev/null && command -v g++ >/dev/null && command -v git >/dev/null; then echo "Already installed"; else
+    echo "Ubuntu may ask for your password. It stays hidden while you type."
+    local SUDO=sudo; [ "$(id -u)" = 0 ] && SUDO=
+    $SUDO apt-get update -qq
+    $SUDO apt-get install -y -qq git build-essential ccache python3 python3-dev python3-venv python3-wxgtk4.0 python3-opencv python3-matplotlib python3-lxml python3-yaml procps iproute2 >/dev/null
+  fi
+  local PY; PY="$(sys_python)" || fail "No system Python works with the map windows (wx, cv2)"
+  say "2/4 Python tools"
+  [ -x "$HOMEDIR/env-run/bin/pip" ] || "$PY" -m venv "$HOMEDIR/env-run"
+  "$HOMEDIR/env-run/bin/pip" install -q jsbsim==1.3.3 numpy
+  [ -x "$HOMEDIR/env-ap/bin/pip" ] || "$PY" -m venv --system-site-packages "$HOMEDIR/env-ap"
+  "$HOMEDIR/env-ap/bin/pip" install -q "setuptools<81" future pexpect "empy==3.3.4" pymavlink MAVProxy "numpy<2"
+  say "3/4 ArduPilot $TAG in $AP"
+  if [ -x "$BIN" ]; then echo "Already built"; else
+    echo "Downloading over 1 GB. Nothing moves on screen while it does."
+    [ -d "$AP/.git" ] || git clone -q --depth 1 -b "$TAG" -c advice.detachedHead=false https://github.com/ArduPilot/ardupilot.git "$AP"
+    git -C "$AP" submodule update --init --recursive --depth 1 -q
+    say "4/4 Building ArduPlane (5 to 15 minutes)"
+    (cd "$AP"; export PATH="$HOMEDIR/env-ap/bin:$PATH"; ./waf configure --board sitl >/dev/null; ./waf plane | tail -3)
+  fi
+  trap - ERR; say "DONE. The simulator is ready"
+}
+need_install() { [ -x "$BIN" ] && [ -x "$RUNPY" ] && [ -x "$APPY" ] || fail "Not installed yet. Run: ./sim install"; }
+need_tools() {
+  [ -f "$HOMEDIR/env-tools/.ready" ] && return
+  say "Installing the CAD and aerodynamics tools (once, about 2 GB on disk)"
+  local PY; PY="$(sys_python)" || fail "Run ./sim install first"
+  mkdir -p "$HOMEDIR"; [ -x "$HOMEDIR/env-tools/bin/pip" ] || "$PY" -m venv "$HOMEDIR/env-tools"
+  "$HOMEDIR/env-tools/bin/pip" install -q -r "$ROOT/tools/requirements.txt"; touch "$HOMEDIR/env-tools/.ready"
+}
+aircraft_dir() { A="${1:-example}"; D="$ROOT/aircraft/$A"; [ -f "$D/aircraft.yaml" ] || fail "No aircraft called '$A'. Available: $(list_aircraft | xargs)"; }
+list_aircraft() { for f in "$ROOT"/aircraft/*/aircraft.yaml; do n="$(basename "$(dirname "$f")")"; [ "$n" = _template ] || echo "$n"; done; }
+list_params() { (cd "$ROOT/aircraft/$1/params" 2>/dev/null && ls | grep -E '\.(param|parm|params)$' || true); }
+param_file() {   # name with or without extension
+  P="$1"; if [ -z "$P" ]; then P=$(list_params "$A" | grep -x "tuned.param" || list_params "$A" | head -1); fi
+  for f in "$D/params/$P" "$D/params/$P.param" "$D/params/$P.parm" "$D/params/$P.params"; do [ -f "$f" ] && { PF="$f"; PN="$(basename "$f")"; PN="${PN%.*}"; return; }; done
+  fail "No parameter file '$P' in aircraft/$A/params. Available: $(list_params "$A" | xargs)"
+}
+stale() { [ ! -f "$D/generated/airframe.json" ] || [ -n "$(find "$D" -maxdepth 1 -type f -newer "$D/generated/airframe.json" ! -name '*.md' -print -quit)" ]; }
+
+build() { aircraft_dir "$1"; need_tools; "$TOOLPY" -W ignore "$ROOT/tools/build.py" "$D"; }
+clean() { for f in "$BIN" "$ROOT/sim_core/jsbsim_bridge.py" "$ROOT/sim_core/viewer_server.py" "$ROOT/sim_core/pilot.py"; do pkill -f "$f" 2>/dev/null || true; done; }
+
+fly() {   # kind aircraft params [extra MAVProxy options]
+  KIND="$1"; aircraft_dir "$2"; param_file "$3"; need_install; shift 3 || shift $#
+  [ -d "$D/generated" ] || build "$A"
+  # git and copying change file times, so only a missing build is automatic; a changed one is pointed out
+  if stale; then echo "Note: files in aircraft/$A look newer than its last build. If you changed CAD, XFLR5 or aircraft.yaml, run: ./sim build $A"; fi
+  STATE="$HOMEDIR/state/$A/$PN"; mkdir -p "$STATE" "$ROOT/results"; CH="$("$RUNPY" "$ROOT/tools/params.py" "$PF" "$STATE/sim.parm")"
+  clean; sleep 1; trap clean EXIT; cd "$STATE"; rm -f test_report.txt
+  # start from the parameter file every time, so what flies is what the file says
+  rm -f eeprom.bin
+  "$RUNPY" "$ROOT/sim_core/viewer_server.py" "$D/generated" > viewer.log 2>&1 &
+  "$RUNPY" "$ROOT/sim_core/jsbsim_bridge.py" --airframe "$D/generated/airframe.json" --channels "$CH" --log true_motion.csv $BRIDGE_ARGS > bridge.log 2>&1 &
+  sleep 2; CMD=/mnt/c/Windows/System32/cmd.exe
+  [ -x "$CMD" ] && [ -z "$NO_BROWSER" ] && (cd /mnt/c && "$CMD" /c start http://localhost:8010 >/dev/null 2>&1 || true)
+  echo "Aircraft: $A    Parameters: $PN    3D view: http://localhost:8010"
+  while true; do
+    "$BIN" --model JSON:127.0.0.1 --speedup 1 --home 51.05,-114.07,1045,0 --defaults "$AP/Tools/autotest/default_params/quadplane.parm,$STATE/sim.parm" > arduplane.log 2>&1 &
+    APID=$!; code=0
+    if [ "$KIND" = console ]; then
+      printf '%s\n' "Wait for 'EKF3 active', then type one line at a time (press Enter if you don't see a prompt):" '  mode qhover' '  arm throttle' '  rc 3 1900     climb. rc 3 1500 holds height' '  mode fbwa     forward flight, then quickly: rc 3 1750' '  mode qhover   back to hover, then quickly: rc 3 1500' 'Ctrl+C quits. All commands: docs/flying-and-testing.md'
+      sleep 1; "$APPY" -W ignore "$HOMEDIR/env-ap/bin/mavproxy.py" --master tcp:127.0.0.1:5760 --sitl 127.0.0.1:5501 --aircraft "$STATE/mavproxy" $MAVPROXY_ARGS "$@" || code=$?
+    else "$APPY" "$ROOT/sim_core/pilot.py" "$KIND" "$D/generated/airframe.json" "$PN" || code=$?; fi
+    kill $APID 2>/dev/null || true; wait $APID 2>/dev/null || true
+    [ "$code" = 42 ] || break
+    echo "Restarting the flight..."; sleep 1
+  done
+  local S; S="$(date +%Y-%m-%d_%H%M)_${A}_$PN"; L="$(ls -t logs/*.BIN 2>/dev/null | head -1 || true)"
+  [ -n "$L" ] && cp "$L" "$ROOT/results/$S.BIN"
+  [ -f test_report.txt ] && cp test_report.txt "$ROOT/results/$S.txt"
+  echo; echo "Saved in results/: $S"
+}
+
+new_aircraft() {
+  [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Give a name using letters, numbers, - or _"
+  [ -e "$ROOT/aircraft/$1" ] && fail "aircraft/$1 already exists"
+  cp -r "$ROOT/aircraft/_template" "$ROOT/aircraft/$1"; sed -i "s/^name: .*/name: $1/" "$ROOT/aircraft/$1/aircraft.yaml"
+  echo "Created aircraft/$1. Next: docs/adding-an-aircraft.md"
+}
+
+pick() { local t="$1" def="$2"; shift 2; echo "$t: $*" >&2; read -r -p "Type one, or press Enter for $def: " x; echo "${x:-$def}"; }
+menu() {
+  local LA=example; [ -f "$HOMEDIR/last" ] && LA="$(cat "$HOMEDIR/last")"; [ -f "$ROOT/aircraft/$LA/aircraft.yaml" ] || LA="$(list_aircraft | head -1)"
+  cat <<'T'
+
+ TAILSITTER SIMULATOR
+   1  Automatic test flight, with a pass/fail report
+   2  Fly it yourself from the 3D view
+   3  Fly by typing commands (MAVProxy)
+   4  Rebuild an aircraft after changing its CAD, XFLR5 or aircraft.yaml
+   5  Add a new aircraft
+   6  List a CAD file's parts
+   7  Install or repair
+
+T
+  read -r -p "Choose 1 to 7: " c
+  case "$c" in
+    1|2|3) a="$(pick Aircraft "$LA" $(list_aircraft))"; aircraft_dir "$a"; param_file ""; p="$(pick Parameters "$PN" $(list_params "$a"))"; mkdir -p "$HOMEDIR"; echo "$a" > "$HOMEDIR/last"
+       k=(x auto manual console); fly "${k[$c]}" "$a" "$p";;
+    4) build "$(pick Aircraft "$LA" $(list_aircraft))";;
+    5) read -r -p "Name for the new aircraft: " n; new_aircraft "$n";;
+    6) a="$(pick Aircraft "$LA" $(list_aircraft))"; aircraft_dir "$a"; need_tools; "$TOOLPY" -W ignore "$ROOT/tools/build.py" "$D" --parts;;
+    7) install_all;;
+    *) echo "Nothing chosen";;
+  esac
+}
+
+case "${1:-menu}" in
+  menu) menu;;
+  install) install_all;;
+  auto|manual|console) k="$1"; shift; fly "$k" "$@";;
+  build) build "$2";;
+  parts) aircraft_dir "$2"; need_tools; "$TOOLPY" -W ignore "$ROOT/tools/build.py" "$D" --parts;;
+  new) new_aircraft "$2";;
+  list) for a in $(list_aircraft); do echo "$a: $(list_params "$a" | xargs)"; done;;
+  log) [ -f "$2" ] || fail "Usage: ./sim log FILE.BIN [start end]"; need_tools; "$TOOLPY" "$ROOT/tools/hover_response.py" "${@:2}";;
+  test) need_install; cd "$ROOT"; "$RUNPY" -m unittest discover -s tests;;
+  *) cat <<'T'
+./sim                               menu
+./sim install                       set up ArduPilot and Python tools (once)
+./sim list                          aircraft and their parameter files
+./sim auto    [aircraft] [params]   automatic test flight with a report
+./sim manual  [aircraft] [params]   fly with the keyboard from the 3D view
+./sim console [aircraft] [params]   fly by typing MAVProxy commands
+./sim new     NAME                  add an aircraft
+./sim parts   [aircraft]            list the parts in its CAD file
+./sim build   [aircraft]            rebuild after changing CAD, XFLR5 or aircraft.yaml
+./sim log     FILE.BIN [start end]  measure hover response from a real or simulated log
+./sim test                          check the simulator code itself
+T
+  ;;
+esac

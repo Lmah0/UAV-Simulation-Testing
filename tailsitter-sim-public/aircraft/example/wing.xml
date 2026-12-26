@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE explane>
+<!-- A made-up wing for the example aircraft, in XFLR5's plane format. -->
+<explane version="1.0">
+    <Units>
+        <length_unit_to_meter>1</length_unit_to_meter>
+        <mass_unit_to_kg>1</mass_unit_to_kg>
+    </Units>
+    <Plane>
+        <Name>Example</Name>
+        <wing>
+            <Name>Main Wing</Name>
+            <Type>MAINWING</Type>
+            <Position>0, 0, 0</Position>
+            <Tilt_angle>0.000</Tilt_angle>
+            <Symetric>true</Symetric>
+            <isFin>false</isFin>
+            <isDoubleFin>false</isDoubleFin>
+            <isSymFin>false</isSymFin>
+            <Sections>
+                <Section>
+                    <y_position>0.000</y_position>
+                    <Chord>0.240</Chord>
+                    <xOffset>0.000</xOffset>
+                    <Dihedral>0.000</Dihedral>
+                    <Twist>0.000</Twist>
+                    <Left_Side_FoilName>MH 60</Left_Side_FoilName>
+                    <Right_Side_FoilName>MH 60</Right_Side_FoilName>
+                </Section>
+                <Section>
+                    <y_position>0.600</y_position>
+                    <Chord>0.160</Chord>
+                    <xOffset>0.040</xOffset>
+                    <Dihedral>0.000</Dihedral>
+                    <Twist>0.000</Twist>
+                    <Left_Side_FoilName>MH 60</Left_Side_FoilName>
+                    <Right_Side_FoilName>MH 60</Right_Side_FoilName>
+                </Section>
+            </Sections>
+        </wing>
+        <wing>
+            <Name>Fin</Name>
+            <Type>FIN</Type>
+            <Position>0.28, 0.2, 0</Position>
+            <Tilt_angle>0.000</Tilt_angle>
+            <Symetric>false</Symetric>
+            <isFin>true</isFin>
+            <isDoubleFin>true</isDoubleFin>
+            <isSymFin>false</isSymFin>
+            <Sections>
+                <Section>
+                    <y_position>0.000</y_position>
+                    <Chord>0.120</Chord>
+                    <xOffset>0.000</xOffset>
+                    <Dihedral>0.000</Dihedral>
+                    <Twist>0.000</Twist>
+                    <Left_Side_FoilName>NACA 0012</Left_Side_FoilName>
+                    <Right_Side_FoilName>NACA 0012</Right_Side_FoilName>
+                </Section>
+                <Section>
+                    <y_position>0.120</y_position>
+                    <Chord>0.080</Chord>
+                    <xOffset>0.030</xOffset>
+                    <Dihedral>0.000</Dihedral>
+                    <Twist>0.000</Twist>
+                    <Left_Side_FoilName>NACA 0012</Left_Side_FoilName>
+                    <Right_Side_FoilName>NACA 0012</Right_Side_FoilName>
+                </Section>
+            </Sections>
+        </wing>
+    </Plane>
+</explane>

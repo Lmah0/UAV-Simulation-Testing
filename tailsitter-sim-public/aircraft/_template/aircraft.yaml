@@ -1,0 +1,37 @@
+# Lengths in metres, measured from the nose of the centre body unless noted. See docs/adding-an-aircraft.md
+# Replace every value marked CHANGE. Note where each number came from: measured, CAD, datasheet or guess.
+name: new
+xflr5: wing.xml            # exported from XFLR5: Plane > Current plane > Export to XML
+
+cad:
+  file:                    # e.g. cad.step. Leave empty to draw the XFLR5 shape instead
+  nose_axis: "+z"          # which CAD axis points out of the nose
+  up_axis: "+y"            # which CAD axis points up in forward flight
+  unit_m: 0.001            # CAD units: 0.001 for mm
+  elevon_parts: []         # part numbers from: ./sim parts NAME
+
+mass_kg: 3.0               # CHANGE. Weigh it ready to fly
+cg_behind_nose_m: 0.050    # CHANGE. The number that matters most for pitch stability
+inertia_kgm2: {ixx: 0.15, iyy: 0.08, izz: 0.15}   # CHANGE. x = roll, y = pitch, z = yaw in forward flight
+wing_gap_m: 0.30           # CHANGE. Distance between the two wings
+tail_behind_nose_m: 0.40   # CHANGE. The part that touches the ground
+cruise_speed_ms: 20
+elevation_m: 1045          # Calgary
+
+elevons:                   # CHANGE. Same on both wings
+  y_inner_m: 0.15          # from the centreline
+  y_outer_m: 0.50
+  chord_fraction: 0.25
+  max_deflection_deg: 25
+
+motors:                    # CHANGE. One on each wing, each side
+  behind_nose_m: -0.05     # prop plane. Negative if it is ahead of the nose
+  sideways_m: 0.30
+  prop_diameter_m: 0.254
+  max_thrust_n: 18         # each motor, at full throttle, from a thrust stand
+  time_constant_s: 0.05    # time to reach 63% of a throttle change
+
+# Optional. Leave out for a new aircraft; use it to match flight logs later.
+# airfoil_names: {"MY FOIL (12%)": "mh60"}
+# aero_overrides: {cd0: 0.03, stall_deg: 12, cm0_by_airfoil: {"MY FOIL (12%)": -0.02}}
+# test: {height_m: 60, climb_throttle: 1900, cruise_throttle: 1750, low_throttle: 1350}

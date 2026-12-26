@@ -1,0 +1,20 @@
+results/
+distro.txt
+__pycache__/
+node_modules/
+*.BIN
+*.tlog
+
+# Your own aircraft stay private. Publish one on purpose with: git add -f aircraft/NAME
+/aircraft/*
+!/aircraft/_template/
+!/aircraft/example/
+# Only the made-up example's own files: a real parameter file or CAD dropped in there is ignored too
+/aircraft/example/params/*
+!/aircraft/example/params/example.param
+*.step
+*.step.gz
+*.stp
+*.stp.gz
+*.stl
+*.stl.gz

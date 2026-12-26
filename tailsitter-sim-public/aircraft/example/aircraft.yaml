@@ -1,0 +1,28 @@
+# A MADE-UP AIRCRAFT, so the simulator has something to fly. No value here comes from a real aircraft.
+# Lengths in metres, measured from the nose of the centre body unless noted. See docs/adding-an-aircraft.md
+name: Example
+xflr5: wing.xml
+
+cad:
+  file:                    # none: the 3D view draws the XFLR5 shape
+
+mass_kg: 3.0
+cg_behind_nose_m: 0.045
+inertia_kgm2: {ixx: 0.15, iyy: 0.08, izz: 0.15}   # x = roll, y = pitch, z = yaw in forward flight
+wing_gap_m: 0.30
+tail_behind_nose_m: 0.40
+cruise_speed_ms: 20
+elevation_m: 1045
+
+elevons:
+  y_inner_m: 0.15
+  y_outer_m: 0.50
+  chord_fraction: 0.25
+  max_deflection_deg: 25
+
+motors:                    # one on each wing, each side
+  behind_nose_m: -0.05     # ahead of the nose
+  sideways_m: 0.30
+  prop_diameter_m: 0.254
+  max_thrust_n: 18
+  time_constant_s: 0.05

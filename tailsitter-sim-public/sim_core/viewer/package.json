@@ -1,0 +1,1 @@
+{"private": true, "type": "module", "scripts": {"build": "esbuild viewer.src.js --bundle --minify --format=esm --outfile=viewer.js"}, "dependencies": {"three": "0.188.0"}, "devDependencies": {"esbuild": "0.28.2"}}

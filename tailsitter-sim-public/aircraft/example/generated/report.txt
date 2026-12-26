@@ -1,0 +1,8 @@
+Example: build report
+
+Span 1.200 m, area 0.240 m2 per wing, mean chord 203 mm
+Neutral point (calculated)  66 mm behind the nose
+CG (from aircraft.yaml)     45 mm behind the nose
+Static margin               10% of mean chord
+Thrust to weight            2.4
+Level flight at 20 m/s      nose 6 deg up, elevons 11 deg up if the motors don't help
