@@ -3,6 +3,8 @@ distro.txt
 __pycache__/
 node_modules/
 *.BIN
+# On Windows, *.BIN also matches the example's 3D model, so keep that one
+!/aircraft/example/generated/mesh.bin
 *.tlog
 
 # Your own aircraft stay private. Publish one on purpose with: git add -f aircraft/NAME
