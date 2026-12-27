@@ -16,6 +16,8 @@
 | "files look newer than its last build" | Run `./sim build <aircraft>` if you changed something. After a fresh download you can ignore it |
 | 3D model lies on its side or is upside down | Change `nose_axis` and `up_axis` under `cad:`, then build |
 | Elevons don't move, or the wrong part moves | Update `elevon_parts` using `./sim parts <aircraft>`, then build |
-| Only one can run at a time | Starting a flight closes any other flight |
+| Only one can run at a time | Starting a flight closes any other flight, except a batch: stop that first |
+| `ArduPlane did not build` | The last lines of the build are shown, and all of them are in `~/.tailsitter-sim/build.log` |
+| Mac: `'type_traits' file not found` | The Command Line Tools have an incomplete copy of the C++ headers. `./sim install` works around it. If it can't, reinstall the tools |
 
 If you're stuck, keep the last 20 lines of the window and the files in the state folder.
