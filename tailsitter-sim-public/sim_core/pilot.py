@@ -23,7 +23,7 @@ def connect():
     global m
     for _ in range(40):
         try:
-            m = mavutil.mavlink_connection("tcp:127.0.0.1:5760", source_system=255, retries=1); break
+            m = mavutil.mavlink_connection("tcp:127.0.0.1:" + os.environ.get("TSIM_PORT", "5760"), source_system=255, retries=1); break
         except OSError:
             time.sleep(.5)
     if m is None or not m.wait_heartbeat(timeout=60):

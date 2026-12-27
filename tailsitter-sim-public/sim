@@ -8,13 +8,24 @@ export PYTHONDONTWRITEBYTECODE=1
 say() { echo; echo "== $*"; }
 fail() { echo; echo "PROBLEM: $*"; exit 1; }
 
-sys_python() { for p in /usr/bin/python3 /usr/bin/python3.12 /usr/bin/python3.10; do [ -x "$p" ] && "$p" -c "import wx, cv2, venv, ensurepip" 2>/dev/null && { echo "$p"; return; }; done; return 1; }
+MAC=; [ "$(uname)" = Darwin ] && MAC=1
+
+sys_python() {
+  if [ -n "$MAC" ]; then   # no wx or cv2 needed: MAVProxy's map windows are the only thing that uses them
+    for p in python3.12 python3.11 python3.10; do p="$(command -v $p)" && "$p" -c "import venv, ensurepip" 2>/dev/null && { echo "$p"; return; }; done; return 1
+  fi
+  for p in /usr/bin/python3 /usr/bin/python3.12 /usr/bin/python3.10; do [ -x "$p" ] && "$p" -c "import wx, cv2, venv, ensurepip" 2>/dev/null && { echo "$p"; return; }; done; return 1
+}
 
 install_all() {
   trap 'echo; echo "*** INSTALL STOPPED at line $LINENO. The lines above say why. Running it again continues from here."' ERR
   mkdir -p "$HOMEDIR"
-  say "1/4 Ubuntu packages"
-  if sys_python >/dev/null && command -v g++ >/dev/null && command -v git >/dev/null; then echo "Already installed"; else
+  say "1/4 System packages"
+  if [ -n "$MAC" ]; then
+    xcode-select -p >/dev/null 2>&1 || fail "Apple's compiler is missing. Run: xcode-select --install"
+    sys_python >/dev/null || fail "Python 3.10 to 3.12 is missing. Run: brew install python@3.12"
+    echo "Already installed"
+  elif sys_python >/dev/null && command -v g++ >/dev/null && command -v git >/dev/null; then echo "Already installed"; else
     echo "Ubuntu may ask for your password. It stays hidden while you type."
     local SUDO=sudo; [ "$(id -u)" = 0 ] && SUDO=
     $SUDO apt-get update -qq
@@ -24,7 +35,7 @@ install_all() {
   say "2/4 Python tools"
   [ -x "$HOMEDIR/env-run/bin/pip" ] || "$PY" -m venv "$HOMEDIR/env-run"
   "$HOMEDIR/env-run/bin/pip" install -q jsbsim==1.3.3 numpy
-  [ -x "$HOMEDIR/env-ap/bin/pip" ] || "$PY" -m venv --system-site-packages "$HOMEDIR/env-ap"
+  [ -x "$HOMEDIR/env-ap/bin/pip" ] || "$PY" -m venv $([ -n "$MAC" ] || echo --system-site-packages) "$HOMEDIR/env-ap"
   "$HOMEDIR/env-ap/bin/pip" install -q "setuptools<81" future pexpect "empy==3.3.4" pymavlink MAVProxy "numpy<2"
   say "3/4 ArduPilot $TAG in $AP"
   if [ -x "$BIN" ]; then echo "Already built"; else
@@ -70,6 +81,7 @@ fly() {   # kind aircraft params [extra MAVProxy options]
   "$RUNPY" "$ROOT/sim_core/jsbsim_bridge.py" --airframe "$D/generated/airframe.json" --channels "$CH" --log true_motion.csv $BRIDGE_ARGS > bridge.log 2>&1 &
   sleep 2; CMD=/mnt/c/Windows/System32/cmd.exe
   [ -x "$CMD" ] && [ -z "$NO_BROWSER" ] && (cd /mnt/c && "$CMD" /c start http://localhost:8010 >/dev/null 2>&1 || true)
+  [ -n "$MAC" ] && [ -z "$NO_BROWSER" ] && (open http://localhost:8010 >/dev/null 2>&1 || true)
   echo "Aircraft: $A    Parameters: $PN    3D view: http://localhost:8010"
   while true; do
     "$BIN" --model JSON:127.0.0.1 --speedup 1 --home 51.05,-114.07,1045,0 --defaults "$AP/Tools/autotest/default_params/quadplane.parm,$STATE/sim.parm" > arduplane.log 2>&1 &
@@ -88,10 +100,18 @@ fly() {   # kind aircraft params [extra MAVProxy options]
   echo; echo "Saved in results/: $S"
 }
 
+batch() {   # [aircraft] [params] options for tools/batch.py
+  local a= p=; case "$1" in ""|-*) ;; *) a="$1"; shift; case "$1" in ""|-*) ;; *) p="$1"; shift;; esac;; esac
+  aircraft_dir "$a"; param_file "$p"; need_install; [ -d "$D/generated" ] || build "$A"
+  if stale; then echo "Note: files in aircraft/$A look newer than its last build. If you changed CAD, XFLR5 or aircraft.yaml, run: ./sim build $A"; fi
+  local awake=; [ -n "$MAC" ] && awake="caffeinate -is"   # don't let the Mac fall asleep mid-flight
+  $awake "$RUNPY" "$ROOT/tools/batch.py" --airframe "$D/generated/airframe.json" --paramfile "$PF" --arduplane "$BIN" --appy "$APPY" --defaults "$AP/Tools/autotest/default_params/quadplane.parm" --state "$HOMEDIR/state/batch" --aircraft "$A" --params "$PN" "$@"
+}
+
 new_aircraft() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Give a name using letters, numbers, - or _"
   [ -e "$ROOT/aircraft/$1" ] && fail "aircraft/$1 already exists"
-  cp -r "$ROOT/aircraft/_template" "$ROOT/aircraft/$1"; sed -i "s/^name: .*/name: $1/" "$ROOT/aircraft/$1/aircraft.yaml"
+  cp -r "$ROOT/aircraft/_template" "$ROOT/aircraft/$1"; sed -i.bak "s/^name: .*/name: $1/" "$ROOT/aircraft/$1/aircraft.yaml"; rm "$ROOT/aircraft/$1/aircraft.yaml.bak"
   echo "Created aircraft/$1. Next: docs/adding-an-aircraft.md"
 }
 
@@ -126,6 +146,7 @@ case "${1:-menu}" in
   menu) menu;;
   install) install_all;;
   auto|manual|console) k="$1"; shift; fly "$k" "$@";;
+  batch) shift; batch "$@";;
   build) build "$2";;
   parts) aircraft_dir "$2"; need_tools; "$TOOLPY" -W ignore "$ROOT/tools/build.py" "$D" --parts;;
   new) new_aircraft "$2";;
@@ -137,6 +158,7 @@ case "${1:-menu}" in
 ./sim install                       set up ArduPilot and Python tools (once)
 ./sim list                          aircraft and their parameter files
 ./sim auto    [aircraft] [params]   automatic test flight with a report
+./sim batch   [aircraft] [params] [--runs N | --hours H]   many flights with randomized CG, mass, thrust, wind...
 ./sim manual  [aircraft] [params]   fly with the keyboard from the 3D view
 ./sim console [aircraft] [params]   fly by typing MAVProxy commands
 ./sim new     NAME                  add an aircraft
