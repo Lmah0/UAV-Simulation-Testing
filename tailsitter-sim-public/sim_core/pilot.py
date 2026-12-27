@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Flies the simulated aircraft.
    pilot.py auto   <airframe.json> <parameter set>   flies a fixed test and writes test_report.txt
-   pilot.py manual <airframe.json> <parameter set>   takes keyboard commands from the 3D view"""
+   pilot.py manual <airframe.json> <parameter set>   takes keyboard commands from the 3D view
+   pilot.py replay <airframe.json> <parameter set>   climbs, then repeats the sticks in sticks.json (see tools/replay.py)"""
 import json, math, os, socket, sys, time
 os.environ["MAVLINK20"] = "1"
 from pymavlink import mavutil
@@ -136,6 +137,7 @@ def auto():
             elif down[0] is None: down[0] = S["t"]
             return not S["armed"] or (down[0] is not None and S["t"] - down[0] > 4)
         ok, d = run(40 + S["alt"] * 1.5, landed); up = S["lean"]
+        if up > 45 and S["alt"] < 3: raise Crash(f"hit the ground leaning {up:.0f} deg")
         res("Landing", ok and up < 15, "touched down upright" if ok and up < 15 else f"ended at {S['alt']:.1f} m, leaning {up:.0f} deg")
     except Crash as e:
         crashed = f"{step_text}: {e}"; R.append((step_text, False, f"FAILED, {e}"))
@@ -147,6 +149,35 @@ def auto():
     step_text = L[-2]; show()
     print("\n" + "\n".join(L), flush=True)
     open("test_report.txt", "w").write("\n".join(L) + "\n")
+
+
+# ---------------------------------------------------------------- repeat recorded sticks
+def replay():
+    """sticks.json: rows of [seconds, mode, roll, pitch, throttle, yaw], in the simulator's own stick units."""
+    rows = json.load(open("sticks.json"))
+    def until(sec, ok):
+        t0, w0 = S["t"], time.time()
+        while S["t"] < t0 + sec and not ok():
+            if time.time() - w0 > sec * 3 + 20: sys.exit("The simulator stopped answering")
+            poll()
+        return ok()
+    until(90, lambda: S["ready"]); until(3, lambda: False); mode("QHOVER"); until(1, lambda: False)
+    for _ in range(15):
+        arm()
+        if until(2, lambda: S["armed"]): break
+    if not S["armed"]: sys.exit("would not arm: " + (notes[-1] if notes else "no reason given"))
+    rc[2] = C["climb_throttle"]
+    if not until(60, lambda: S["alt"] > C["height_m"]): sys.exit("did not reach the starting height")
+    rc[2] = 1500; until(8, lambda: False)
+    t0, now, i, w0 = S["t"], None, 0, time.time(); print(f"REPLAY STARTS {t0:.3f}", flush=True)
+    while S["t"] - t0 < rows[-1][0]:
+        while i + 1 < len(rows) and rows[i + 1][0] <= S["t"] - t0: i += 1
+        _, want, rc[0], rc[1], rc[2], rc[3] = rows[i]
+        if want != now: mode(want); now = want
+        poll()
+        if S["alt"] < 1 or not S["armed"]: print(f"HIT THE GROUND {S['t']:.3f}", flush=True); return
+        if time.time() - w0 > rows[-1][0] * 3 + 20: sys.exit("The simulator stopped answering")
+    print("REPLAY DONE", flush=True)
 
 
 # ---------------------------------------------------------------- manual control from the 3D view
@@ -195,5 +226,5 @@ def manual():
 
 
 connect()
-try: auto() if KIND == "auto" else manual()
+try: dict(auto=auto, manual=manual, replay=replay)[KIND]()
 except KeyboardInterrupt: pass
