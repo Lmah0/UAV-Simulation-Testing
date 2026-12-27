@@ -7,7 +7,7 @@
 
 Run 0 is always the unchanged aircraft in still air. Results are saved after every flight, so stopping early loses nothing.
 """
-import argparse, concurrent.futures as cf, copy, csv, glob, json, math, os, re, shutil, signal, subprocess, sys, threading, time
+import argparse, concurrent.futures as cf, copy, csv, fcntl, glob, json, math, os, re, shutil, signal, subprocess, sys, threading, time
 import numpy as np
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."); sys.path.insert(0, ROOT + "/tools")
 import params as P
@@ -58,6 +58,7 @@ def fly(o, air, ch, i, slot, out):
         pilot = start([o.appy, ROOT + "/sim_core/pilot.py", "auto", "airframe.json", o.params], "pilot.log", env={**os.environ, "TSIM_PORT": str(5760 + 10 * inst)})
         end = time.time() + 1500
         while pilot.poll() is None and time.time() < end and not stop.is_set(): time.sleep(.5)
+        took = time.time() - t0 - 1.5
     finally:
         for q in reversed(here):
             if q.poll() is None: q.terminate()
@@ -72,9 +73,12 @@ def fly(o, air, ch, i, slot, out):
     broke = not m or "simulator stopped answering" in how
     res = "ERROR" if broke else "CRASH" if "CRASHED" in how else "PASS" if how == "all steps passed" else "CHECK"
     num = lambda step, pat: (lambda q: float(q[1]) if q else "")(re.search(pat, steps.get(step, ("", ""))[1]))
+    try: flown = float(open(d + "/true_motion.csv").read().rstrip().rsplit("\n", 1)[1].split(",")[0])       # simulated seconds
+    except (OSError, IndexError, ValueError): flown = 0.0
     row = dict(run=i, result=res, **v, hover_lean_deg=num("Hover hold", r"up to ([\d.]+)"), transition_s=num("Transition out", r"took ([\d.]+)"), out_lost_m=num("Transition out", r"lost (\d+)"),
                out_nose_deg=num("Transition out", r"dropped to (-?\d+)"), back_lost_m=num("Transition back", r"lost (\d+)"), problem="; ".join(f"{n}: {s}" for n, (k, s) in steps.items() if k != "PASS") or ("" if res == "PASS" else how),
-               minutes=round((time.time() - t0) / 60, 1))
+               minutes=round((time.time() - t0) / 60, 1),
+               sim_speed=round(flown / max(took, 1), 2))             # simulated seconds per real second. Well under --speedup means the computer can't keep up
     if res != "PASS" or i == 0 or o.only is not None:            # logs are large, so keep only the flights worth looking at
         k = f"{out}/run{i:04d}_{res}"; os.makedirs(k, exist_ok=True)
         for g in ("airframe.json", "test_report.txt", "true_motion.csv", "*.log", "logs/*.BIN"):
@@ -112,10 +116,13 @@ def main():
     a("--seed", type=int, default=1); a("--only", type=int, help="fly just this run number again"); a("--speedup", type=float, default=1)
     o = ap.parse_args(); air = json.load(open(o.airframe))
     if o.jobs < 1 or (o.runs is not None and o.runs < 1) or (o.hours is not None and o.hours <= 0): ap.error("--jobs, --runs and --hours must be above zero")
-    p, ch = P.convert(P.read(o.paramfile)); os.makedirs(o.state, exist_ok=True); sim = o.state + "/sim.parm"
+    os.makedirs(o.state, exist_ok=True); held = open(o.state + "/lock", "w")
+    try: fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)            # two batches would use the same ports and folders
+    except OSError: raise SystemExit("PROBLEM: another batch is already running")
+    p, ch = P.convert(P.read(o.paramfile)); sim = o.state + "/sim.parm"
     open(sim, "w").write("".join(f"{k} {v:.7g}\n" for k, v in p.items())); o.defaults += "," + sim
     out = os.path.join(ROOT, "results", time.strftime("%Y-%m-%d_%H%M%S_batch_") + f"{o.aircraft}_{o.params}"); os.makedirs(out); out = os.path.realpath(out)
-    end = time.time() + o.hours * 3600 if o.hours else None; last = o.runs or (10 ** 9 if o.hours else 20); rows, note, i = [], "", 0; todo = [o.only] if o.only is not None else None
+    end = time.time() + o.hours * 3600 if o.hours else None; last = o.runs or (10 ** 9 if o.hours else 20); rows, note, i, broken = [], "", 0, 0; todo = [o.only] if o.only is not None else None
     for s in (signal.SIGINT, signal.SIGTERM): signal.signal(s, lambda *_: stop.set())
     print(f"Results: {out}\nStop any time with Ctrl+C. Finished flights are kept.", flush=True)
     with cf.ThreadPoolExecutor(o.jobs) as ex:
@@ -129,7 +136,10 @@ def main():
                 s = free.pop(0); busy[ex.submit(fly, o, air, ch, n, s, out)] = s; i += 1
             if not busy: break
             for f in cf.wait(busy, return_when=cf.FIRST_COMPLETED)[0]:
-                free.append(busy.pop(f)); r = f.result()
+                free.append(busy.pop(f))
+                try: r = f.result()
+                except Exception as e: print(f"  {time.strftime('%H:%M')}  a flight could not be run: {e!r}", flush=True); broken += 1; r = None
+                if broken >= 4: note = "STOPPED EARLY: four flights could not be run. See the messages above"
                 if r is None: continue
                 rows.append(r); rows.sort(key=lambda r: r["run"])
                 with open(out + "/runs.csv", "w", newline="") as h: w = csv.DictWriter(h, r.keys()); w.writeheader(); w.writerows(rows)

@@ -85,6 +85,8 @@ clean() { for f in "$BIN" "$ROOT/sim_core/jsbsim_bridge.py" "$ROOT/sim_core/view
 
 fly() {   # kind aircraft params [extra MAVProxy options]
   KIND="$1"; aircraft_dir "$2"; param_file "$3"; need_install; shift 3 || shift $#
+  # clean() stops every ArduPlane started from here, which would ruin the batch's flights
+  if pgrep -f "$ROOT/tools/batch.py" >/dev/null; then fail "A batch is running, and starting a flight would stop it. Wait for it, or stop it with Ctrl+C first"; fi
   [ -d "$D/generated" ] || build "$A"
   # git and copying change file times, so only a missing build is automatic; a changed one is pointed out
   if stale; then echo "Note: files in aircraft/$A look newer than its last build. If you changed CAD, XFLR5 or aircraft.yaml, run: ./sim build $A"; fi
@@ -157,6 +159,8 @@ T
   esac
 }
 
+# in braces so that editing or updating this file during a long run is safe: bash has read all of it by now
+{
 case "${1:-menu}" in
   menu) menu;;
   install) install_all;;
@@ -184,3 +188,5 @@ case "${1:-menu}" in
 T
   ;;
 esac
+exit
+}
