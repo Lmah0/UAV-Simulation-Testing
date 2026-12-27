@@ -78,7 +78,7 @@ def fly(o, air, ch, i, slot, out):
     row = dict(run=i, result=res, **v, hover_lean_deg=num("Hover hold", r"up to ([\d.]+)"), transition_s=num("Transition out", r"took ([\d.]+)"), out_lost_m=num("Transition out", r"lost (\d+)"),
                out_nose_deg=num("Transition out", r"dropped to (-?\d+)"), cruise_nose_deg=num("Cruise", r"nose within ([\d.]+)"), back_lost_m=num("Transition back", r"lost (\d+)"), problem="; ".join(f"{n}: {s}" for n, (k, s) in steps.items() if k != "PASS") or ("" if res == "PASS" else how),
                minutes=round((time.time() - t0) / 60, 1),
-               sim_speed=round(flown / max(took, 1), 2))             # simulated seconds per real second. Well under --speedup means the computer can't keep up
+               sim_speed=round(flown / max(took, 1), 2))             # simulated seconds per real second. Well under --speedup means the computer can't keep up, and borderline flights may end differently
     with lock:                                                   # logs are large, so keep only the flights worth looking at, and only so many
         keep = i == 0 or o.only is not None or (res != "PASS" and o.kept < o.keep)
         if keep and i != 0: o.kept += 1

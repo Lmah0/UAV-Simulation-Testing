@@ -36,7 +36,7 @@ The install needs about 2 GB, plus 1.5 GB more the first time you build an aircr
 | I want to | Menu | Command |
 |---|---|---|
 | Test some parameters automatically | 1 | `./sim auto example example` |
-| Fly many randomized flights, for example overnight | | `./sim batch example example --hours 8 --jobs 5` |
+| Fly many randomized flights, for example overnight | | `./sim batch example example --hours 8 --jobs 6` |
 | Fly with the keyboard | 2 | `./sim manual example example` |
 | Fly by typing MAVProxy commands | 3 | `./sim console example example` |
 | **Try a new parameter file** | 1 or 2 | Save it in `aircraft/example/params/`, then pick it by name |

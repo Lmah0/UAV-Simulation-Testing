@@ -77,14 +77,14 @@ One flight shows that the aircraft can pass. A batch shows how often it does whe
 | Option | Meaning |
 |---|---|
 | `--runs 20` or `--hours 8` | How many flights, or how long |
-| `--jobs 5` | Flights at the same time (default 2). On an M2 MacBook with 8 cores, 6 ran at full speed and 8 at only 0.6 |
+| `--jobs 6` | Flights at the same time (default 2). 6 suits an M2 MacBook with 8 cores and leaves it usable |
 | `--seed 1` | Same seed, same variations |
 | `--only 17 --seed 1` | Fly number 17 again. Give the seed of the batch it came from |
 | `--keep 100` | Keep the logs of at most this many problem flights, about 10 MB each |
 
 Run 0 is always the unchanged aircraft in still air. Results go to `results/<date>_batch_<aircraft>_<params>/`: `summary.txt` has the counts, spread, worst case and what the problem flights had in common, and `runs.csv` has every flight. Both are updated after each flight, so stopping early with Ctrl+C loses nothing.
 
-- **Check `sim_speed` in `runs.csv`.** It should be close to 1. If it is well below, the computer can't keep up: use fewer jobs.
+- **How many jobs?** `sim_speed` in `runs.csv` is simulated time per real time. Use fewer jobs if it is well below 1. Six identical flights at full speed gave identical results, but when the same flights were repeated at 0.55 and 0.78, two of the seven compared ended the return to hover differently. Refly a borderline result with `--only` before relying on it.
 - **Leave it alone while it runs.** `./sim auto`, `manual` and `console` refuse to start during a batch, because they would stop its flights.
 - **On a Mac** the batch keeps the computer awake, but closing the lid still puts it to sleep.
 - It stops by itself with less than 5 GB of disk space left, or if the simulator fails four times in a row.
