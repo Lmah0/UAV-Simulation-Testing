@@ -44,6 +44,11 @@ class Parameters(unittest.TestCase):
         self.assertEqual(ch, {"elevon_left": 1, "elevon_right": 2, "motors": [5, 6, 7, 8]}); self.assertEqual(out["Q_OPTIONS"], 8); self.assertEqual(out["INS_GYRO_FILTER"], 40)
         self.assertEqual(out["SERVO2_REVERSED"], 0); self.assertFalse([k for k in out if k.startswith(("COMPASS", "BATT", "INS_ACC1"))])
 
+    def test_battery_compensation_stays_on(self):
+        real = {"SERVO1_FUNCTION": 77, "SERVO2_FUNCTION": 78, **{f"SERVO{n}_FUNCTION": 28 + n for n in range(5, 9)}, "BATT_MONITOR": 3, "Q_M_BAT_VOLT_MAX": 16.8}
+        out, _ = P.convert(real)
+        self.assertEqual(out["BATT_MONITOR"], 4); self.assertAlmostEqual(out["SIM_BATT_VOLTAGE"], 14.45, 2)
+
     def test_missing_outputs_are_reported(self):
         with self.assertRaises(SystemExit): P.convert({"Q_OPTIONS": 8})
 
