@@ -10,6 +10,17 @@ fail() { echo; echo "PROBLEM: $*"; exit 1; }
 
 MAC=; [ "$(uname)" = Darwin ] && MAC=1
 
+# Some Command Line Tools updates leave a nearly empty usr/include/c++/v1 that hides the SDK's complete C++ headers,
+# so nothing that includes <type_traits> compiles. If that is the case here, point the compiler at the SDK's copy.
+mac_cxx_headers() {
+  local t='#include <type_traits>' sdk
+  echo "$t" | c++ -x c++ -fsyntax-only - 2>/dev/null && return
+  sdk="$(xcrun --show-sdk-path)/usr/include/c++/v1"
+  export CPLUS_INCLUDE_PATH="$sdk${CPLUS_INCLUDE_PATH:+:$CPLUS_INCLUDE_PATH}"
+  echo "$t" | c++ -x c++ -fsyntax-only - || fail "The C++ compiler can't find its own headers. Reinstall Apple's Command Line Tools"
+  echo "Using the C++ headers in $sdk (the Command Line Tools' own copy is incomplete)"
+}
+
 sys_python() {
   if [ -n "$MAC" ]; then   # no wx or cv2 needed: MAVProxy's map windows are the only thing that uses them
     for p in python3.12 python3.11 python3.10; do p="$(command -v $p)" && "$p" -c "import venv, ensurepip" 2>/dev/null && { echo "$p"; return; }; done; return 1
@@ -43,7 +54,11 @@ install_all() {
     [ -d "$AP/.git" ] || git clone -q --depth 1 -b "$TAG" -c advice.detachedHead=false https://github.com/ArduPilot/ardupilot.git "$AP"
     git -C "$AP" submodule update --init --recursive --depth 1 -q
     say "4/4 Building ArduPlane (5 to 15 minutes)"
-    (cd "$AP"; export PATH="$HOMEDIR/env-ap/bin:$PATH"; ./waf configure --board sitl >/dev/null; ./waf plane | tail -3)
+    [ -z "$MAC" ] || mac_cxx_headers
+    local LOG="$HOMEDIR/build.log"
+    (cd "$AP"; export PATH="$HOMEDIR/env-ap/bin:$PATH"; ./waf configure --board sitl && ./waf plane) > "$LOG" 2>&1 || { tail -30 "$LOG"; fail "ArduPlane did not build. Full log: $LOG"; }
+    [ -x "$BIN" ] || fail "The build finished without making $BIN. Full log: $LOG"
+    tail -3 "$LOG"
   fi
   trap - ERR; say "DONE. The simulator is ready"
 }
