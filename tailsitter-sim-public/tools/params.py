@@ -12,6 +12,7 @@ DROP = re.compile(r"^(COMPASS|INS_|BATT|GPS|SERIAL|BRD|CAN|BARO|AHRS|NTF|LOG|ARS
                   r"CAM|MNT|RSSI|ARMING|GND|FORMAT|SCR|RC_|RC\d|FLTMODE|SIM|HEAT|DEV|INITIAL|EAHRS|ADSB|AVD|RPM|ICE|FLOW|KDE|ESC|SERVO_|TEMP|"
                   r"RELAY|CUST|DID|FRSKY|MSP|NMEA|TUNE|BTN|PRX|GEN|EFI|AIS|FILT|LAND|FWD|Q_AUTO|CRASH|DSP|THR_FA|THR_FS)")
 KEEP = {"INS_GYRO_FILTER", "INS_ACCEL_FILTER"}      # filter lag affects tuning, so these stay
+LOADED = .86                                        # battery voltage in flight, as a fraction of Q_M_BAT_VOLT_MAX
 FORCE = {"ARSPD_USE": 1, "THR_FAILSAFE": 0}         # simulated airspeed sensor, no RC receiver
 
 
@@ -36,6 +37,9 @@ def read(path, seen=()):
 def convert(p):
     out = {k: v for k, v in p.items() if k in KEEP or not DROP.match(k)}
     out.update(FORCE)
+    if p.get("BATT_MONITOR", 0) > 0 and p.get("Q_M_BAT_VOLT_MAX", 0) > 0:
+        # the aircraft raises its motor commands as the battery sags, which also raises the real hover gains: give it a battery under load
+        out.update(BATT_MONITOR=4, SIM_BATT_VOLTAGE=round(LOADED * p["Q_M_BAT_VOLT_MAX"], 2))
     ch, motors = {}, {}
     for k, v in p.items():
         m = re.match(r"SERVO(\d+)_FUNCTION$", k)

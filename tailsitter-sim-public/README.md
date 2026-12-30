@@ -20,11 +20,23 @@ A short `aircraft.yaml` holds what those files don't: mass, CG, inertia, motors,
 
 The 3D view opens at <http://localhost:8010>. On Linux, run `./sim` instead of the `.bat` file.
 
+## Start (Mac)
+
+You need Apple's Command Line Tools (`xcode-select --install`) and Python 3.10 to 3.12 (`brew install python@3.12`). Then:
+
+```
+./sim install
+./sim auto example example
+```
+
+The install needs about 2 GB, plus 1.5 GB more the first time you build an aircraft. Tested on an Apple M2 with macOS 26.5.
+
 ## Everyday use
 
 | I want to | Menu | Command |
 |---|---|---|
 | Test some parameters automatically | 1 | `./sim auto example example` |
+| Fly many randomized flights, for example overnight | | `./sim batch example example --hours 8 --jobs 6` |
 | Fly with the keyboard | 2 | `./sim manual example example` |
 | Fly by typing MAVProxy commands | 3 | `./sim console example example` |
 | **Try a new parameter file** | 1 or 2 | Save it in `aircraft/example/params/`, then pick it by name |

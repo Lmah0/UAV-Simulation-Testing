@@ -70,6 +70,36 @@ Extra options: `MAVPROXY_ARGS="--console --map" ./sim console example` opens MAV
 4. **Check it isn't fragile.** Change `cg_behind_nose_m` by about 10 mm each way, then inertia and thrust by about 30%, rebuild and test again. Keep gains that survive all of them.
 5. On the aircraft, start in hover. Compare that log with `./sim log` before going further.
 
+## Many flights at once: `./sim batch example example --runs 20`
+
+One flight shows that the aircraft can pass. A batch shows how often it does when the aircraft isn't quite what you think it is. Every flight changes the CG, mass, inertia, thrust, motor and servo lag, elevon effect and wind by random amounts. The ranges are at the top of `tools/batch.py`. They are assumptions, so set them to match how well you know your aircraft.
+
+| Option | Meaning |
+|---|---|
+| `--runs 20` or `--hours 8` | How many flights, or how long |
+| `--jobs 6` | Flights at the same time (default 2). 6 suits an M2 MacBook with 8 cores and leaves it usable |
+| `--seed 1` | Same seed, same variations |
+| `--only 17 --seed 1` | Fly number 17 again. Give the seed of the batch it came from |
+| `--keep 100` | Keep the logs of at most this many problem flights, about 10 MB each |
+
+Run 0 is always the unchanged aircraft in still air. Results go to `results/<date>_batch_<aircraft>_<params>/`: `summary.txt` has the counts, spread, worst case and what the problem flights had in common, and `runs.csv` has every flight. Both are updated after each flight, so stopping early with Ctrl+C loses nothing.
+
+- **How many jobs?** `sim_speed` in `runs.csv` is simulated time per real time. Use fewer jobs if it is well below 1. Six identical flights at full speed gave identical results, but when the same flights were repeated at 0.55 and 0.78, two of the seven compared ended the return to hover differently. Refly a borderline result with `--only` before relying on it.
+- **Leave it alone while it runs.** `./sim auto`, `manual` and `console` refuse to start during a batch, because they would stop its flights.
+- **On a Mac** the batch keeps the computer awake, but closing the lid still puts it to sleep.
+- It stops by itself with less than 5 GB of disk space left, or if the simulator fails four times in a row.
+- Repeating a run gives the same variations, not an identical flight: the sensor noise and timing differ slightly.
+
+## Repeat a real flight: `tools/replay.py`
+
+Flies the sticks and modes from a real log on several versions of the simulated aircraft. If none of them behaves like the real one, the model is missing something. If one does, that is a clue, not proof.
+
+```
+~/.tailsitter-sim/env-ap/bin/python tools/replay.py --log FLIGHT.BIN --start 700 --end 712 --airframe aircraft/NAME/generated/airframe.json --paramfile aircraft/NAME/params/FILE.param --variants variants.json --out results/replay
+```
+
+The top of the file describes `variants.json`. Check a match against a part of the flight you didn't use to find it.
+
 ## Before real forward flight
 
 - Props off, disarmed, MANUAL mode, stick back: all elevon trailing edges go up.
